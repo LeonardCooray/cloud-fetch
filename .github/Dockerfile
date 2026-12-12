@@ -3,7 +3,7 @@
 # The Go version must equal go.mod's toolchain line (CI checks), so the image
 # ships the Go that govulncheck scanned. GOTOOLCHAIN=local stops a silent
 # toolchain download if go.mod ever asks for a newer Go than this image has.
-FROM --platform=$BUILDPLATFORM golang:1.27.4-alpine AS build
+FROM --platform=$BUILDPLATFORM golang:1.27.5-alpine AS build
 WORKDIR /src
 ENV CGO_ENABLED=0 GOTOOLCHAIN=local
 # modules are platform-independent, so this layer is shared by all six targets;
