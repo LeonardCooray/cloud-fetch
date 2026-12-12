@@ -19,7 +19,7 @@
 
 ### Install
 
-**From source** (needs [Go](https://go.dev/dl/) 1.26 or later, but `go install` builds with the Go you run, so use 1.27.5 or later as the releases do, for its security fixes; the Go in Ubuntu's `apt` is too old)
+**From source** (needs [Go](https://go.dev/dl/) 1.27 or later, but `go install` builds with the Go you run, so use 1.27.5 or later as the releases do, for its security fixes; the Go in Ubuntu's `apt` is too old)
 
 ``` sh
 go install github.com/LeonardCooray/cloud-fetch@latest
