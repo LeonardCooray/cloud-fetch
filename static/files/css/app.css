@@ -291,6 +291,8 @@ input:focus, select:focus, button:focus-visible, a:focus-visible { outline: 2px 
 .node .details { min-width: 0; flex: 1; line-height: 1.4; font-size: 14px; }
 .node .label { color: var(--text); font-weight: 550; overflow-wrap: anywhere; }
 .node a.label:hover { color: var(--accent); text-decoration: none; }
+.not-shown { padding: 8px 0 10px; color: var(--muted); font-size: 13px; }
+.list-note { margin: 0; padding: 12px 18px; border-bottom: 1px solid var(--border); color: var(--muted); font-size: 13px; text-wrap: pretty; }
 .node .meta { margin-top: 3px; color: var(--faint); font-size: 12px; font-variant-numeric: tabular-nums; }
 .node .controls { display: flex; flex-wrap: wrap; justify-content: flex-end; max-width: 55%; margin-right: -6px; }
 .node .controls .icon-btn { padding: 8px; }

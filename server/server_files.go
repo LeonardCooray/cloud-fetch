@@ -2,12 +2,12 @@ package server
 
 import (
 	"errors"
-	"fmt"
 	"log"
 	"mime"
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
@@ -15,23 +15,33 @@ import (
 	"github.com/jpillora/archive"
 )
 
-const fileNumberLimit = 1000
+// maxListed caps the Downloads list, which is walked every second and held
+// by every open page.
+const maxListed = 5000
 
 type fsNode struct {
 	Name     string
 	Size     int64
 	Modified time.Time
 	Children []*fsNode
+	// Hidden is how many of a folder's items the cap left out. Partial means
+	// something in it, at any depth, was, so Size is a minimum.
+	Hidden  int  `json:",omitempty"`
+	Partial bool `json:",omitempty"`
+	// unreadable folders are dropped from the list
+	unreadable bool
 }
 
 // listFiles expects s.state to be locked.
 func (s *Server) listFiles() *fsNode {
 	rootDir := s.state.Config.DownloadDirectory
-	root := &fsNode{}
-	if info, err := os.Stat(rootDir); err == nil {
-		if err := list(rootDir, info, root, new(int)); err != nil {
-			log.Printf("File listing failed: %s", err)
-		}
+	if _, err := os.Stat(rootDir); err != nil {
+		return &fsNode{}
+	}
+	root, err := listTree(rootDir, maxListed)
+	if err != nil {
+		log.Printf("File listing failed: %s", err)
+		return &fsNode{}
 	}
 	return root
 }
@@ -132,41 +142,78 @@ func insideDir(dir, p string) bool {
 	return rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator))
 }
 
-//custom directory walk
-
-func list(path string, info os.FileInfo, node *fsNode, n *int) error {
-	if (!info.IsDir() && !info.Mode().IsRegular()) || strings.HasPrefix(info.Name(), ".") {
-		return errors.New("Non-regular file")
+// listTree lists up to limit items below root. It goes level by level, and
+// through the smallest folders of a level first, so what a huge folder can't
+// fit is left out of that folder and not of its neighbours.
+func listTree(root string, limit int) (*fsNode, error) {
+	type folder struct {
+		path    string
+		node    *fsNode
+		entries []os.DirEntry
 	}
-	(*n)++
-	if (*n) > fileNumberLimit {
-		return errors.New("Over file limit") //limit number of files walked
-	}
-	node.Name = info.Name()
-	node.Size = info.Size()
-	node.Modified = info.ModTime()
-	if !info.IsDir() {
-		return nil
-	}
-	children, err := os.ReadDir(path)
+	info, err := os.Stat(root)
 	if err != nil {
-		return fmt.Errorf("Failed to list files")
+		return nil, err
 	}
-	node.Size = 0
-	// non-nil so an empty folder marshals as [] and still reads as a folder
-	node.Children = []*fsNode{}
-	for _, e := range children {
-		i, err := e.Info()
-		if err != nil {
-			continue
+	top := &folder{path: root, node: &fsNode{Name: info.Name(), Modified: info.ModTime(), Children: []*fsNode{}}}
+	var all []*folder // parents before their children
+	for level := []*folder{top}; len(level) > 0; {
+		for _, f := range level {
+			if f.entries, err = listable(f.path); err != nil {
+				if f == top {
+					return nil, err
+				}
+				f.node.unreadable = true
+			}
 		}
-		c := &fsNode{}
-		p := filepath.Join(path, i.Name())
-		if err := list(p, i, c, n); err != nil {
-			continue
+		all = append(all, level...)
+		slices.SortStableFunc(level, func(a, b *folder) int { return len(a.entries) - len(b.entries) })
+		var next []*folder
+		for _, f := range level {
+			for i, e := range f.entries {
+				if limit == 0 {
+					f.node.Hidden = len(f.entries) - i
+					break
+				}
+				info, err := e.Info()
+				if err != nil {
+					continue // gone since the folder was read
+				}
+				limit--
+				c := &fsNode{Name: e.Name(), Size: info.Size(), Modified: info.ModTime()}
+				if e.IsDir() {
+					c.Size = 0
+					// non-nil so an empty folder marshals as [] and still reads as a folder
+					c.Children = []*fsNode{}
+					next = append(next, &folder{path: filepath.Join(f.path, e.Name()), node: c})
+				}
+				f.node.Children = append(f.node.Children, c)
+			}
+			f.entries = nil
 		}
-		node.Size += c.Size
-		node.Children = append(node.Children, c)
+		level = next
 	}
-	return nil
+	// backwards, so a folder's subfolders are added up before it is
+	for _, f := range slices.Backward(all) {
+		n := f.node
+		n.Children = slices.DeleteFunc(n.Children, func(c *fsNode) bool { return c.unreadable })
+		n.Partial = n.Hidden > 0
+		for _, c := range n.Children {
+			n.Size += c.Size
+			n.Partial = n.Partial || c.Partial
+		}
+	}
+	return top.node, nil
+}
+
+// listable returns a folder's files and folders, without dotfiles, symlinks
+// and other special files.
+func listable(dir string) ([]os.DirEntry, error) {
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return nil, err
+	}
+	return slices.DeleteFunc(entries, func(e os.DirEntry) bool {
+		return strings.HasPrefix(e.Name(), ".") || !(e.IsDir() || e.Type().IsRegular())
+	}), nil
 }
