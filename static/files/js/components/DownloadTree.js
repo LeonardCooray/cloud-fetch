@@ -73,7 +73,7 @@ function TreeNode({ node, path, files, api, onError }) {
         : html`<${Icon} name=${icon} class=${downloading ? "spin" : icon} />`}
       <div class="details">
         <a class="label" href=${href}>${node.Name}</a>
-        <div class="meta">${bytes(node.Size)} · ${ago(node.Modified)}</div>
+        <div class="meta">${node.Partial ? "over " : ""}${bytes(node.Size)} · ${ago(node.Modified)}</div>
       </div>
       <span class="controls">
         ${dir
@@ -97,11 +97,17 @@ function TreeNode({ node, path, files, api, onError }) {
       </span>
     </div>
     ${preview && kind && html`<${Preview} kind=${kind} src=${href} />`}
-    ${dir && open && node.Children.length > 0 && html`<ul class="tree">
+    ${dir && open && (node.Children.length > 0 || node.Hidden > 0) && html`<ul class="tree">
       ${node.Children.map((c) => html`<${TreeNode} key=${finalPath(c.Name)} node=${c} path=${childPath(path, c.Name)}
         files=${files} api=${api} onError=${onError} />`)}
+      <${NotShown} count=${node.Hidden} />
     </ul>`}
   </li>`;
+}
+
+function NotShown({ count }) {
+  if (!count) return null;
+  return html`<li class="not-shown">${count.toLocaleString("en")} more ${count === 1 ? "item" : "items"} not shown</li>`;
 }
 
 export function DownloadTree({ root, torrents, api, onError }) {
@@ -110,8 +116,12 @@ export function DownloadTree({ root, torrents, api, onError }) {
   return html`<section class="downloads" aria-labelledby="downloads-title">
     <div class="section-header">
       <${Icon} name="folder" /><h2 id="downloads-title">Downloads</h2>
-      <span class="count">${children.length}</span>
+      <span class="count">${children.length + ((root && root.Hidden) || 0)}</span>
     </div>
+    ${root && root.Partial && html`<p class="list-note">Too many files to list them all. Copy links and Share
+      skip the ones not shown. ${root.Hidden > 0
+        ? "Deleting some files makes room for the rest."
+        : "Click a folder's name to download the folder as a zip."}</p>`}
     ${children.length === 0
       ? html`<div class="empty">
           <img src="empty-folder.svg" alt="" width="88" height="64" />
@@ -120,6 +130,7 @@ export function DownloadTree({ root, torrents, api, onError }) {
         </div>`
       : html`<ul class="tree">
           ${children.map((n) => html`<${TreeNode} key=${finalPath(n.Name)} node=${n} path=${n.Name} files=${files} api=${api} onError=${onError} />`)}
+          <${NotShown} count=${root.Hidden} />
         </ul>`}
   </section>`;
 }
