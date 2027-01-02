@@ -320,6 +320,8 @@ func (s *Server) handler() http.Handler {
 		}
 		authed.ServeHTTP(w, r)
 	})
+	// outside auth, so a refused request never reaches the login throttle
+	h = refuseCrossSite(h)
 	if s.Log {
 		h = requestlog.Wrap(h)
 	}

@@ -193,6 +193,10 @@ Without `--auth` the server only listens on localhost. To expose it, set `--auth
 
 An address that gets the login wrong 5 times within 15 minutes is locked out for 15 minutes (HTTP 429, and a `Blocked` line in the log); IPv6 addresses are grouped by /64. Opening the page without credentials, which is how the browser shows its login prompt, doesn't count. Credentials that have already worked are never held back, so IDM's parallel connections are fine. The lockout keys on the connecting address, so behind a reverse proxy every client shares one address and five bad logins from anyone lock everyone out.
 
+Changes are only accepted from Cloud Fetch's own page or from programs that aren't browsers, so another website open in the same browser can't use your login. Behind a reverse proxy that serves plain HTTP, make it pass on the original `Host` header (`proxy_set_header Host $http_host;` in nginx), or the buttons in the UI answer 403.
+
+Web pages and SVG images in your downloads open with scripts switched off, because they're served from the same address as the UI. Save one to your computer if it needs its scripts.
+
 ### HTTPS with Let's Encrypt
 
 Point a DNS record at the server, open ports 80 and 443, then:

@@ -73,8 +73,14 @@ func (s *Server) serveFiles(w http.ResponseWriter, r *http.Request) {
 					http.Error(w, "File open error: "+err.Error(), http.StatusBadRequest)
 					return
 				}
+				defer f.Close()
+				ctype, err := fileType(info.Name(), f)
+				if err != nil {
+					http.Error(w, "File read error: "+err.Error(), http.StatusInternalServerError)
+					return
+				}
+				setDownloadType(w.Header(), ctype)
 				http.ServeContent(w, r, info.Name(), info.ModTime(), f)
-				f.Close()
 			}
 		case "DELETE":
 			if err := os.RemoveAll(file); err != nil {
@@ -107,11 +113,7 @@ func (s *Server) serveStream(w http.ResponseWriter, r *http.Request, dldir, file
 	name := strings.TrimSuffix(filepath.Base(file), ".part")
 	// set up front: ServeContent would otherwise sniff the first 512 bytes,
 	// making even a mid-file Range request wait for the first piece
-	ctype := mime.TypeByExtension(filepath.Ext(name))
-	if ctype == "" {
-		ctype = "application/octet-stream"
-	}
-	w.Header().Set("Content-Type", ctype)
+	setDownloadType(w.Header(), mime.TypeByExtension(filepath.Ext(name)))
 	// zero modtime: there's no finished file to date yet, so no Last-Modified
 	http.ServeContent(w, r, name, time.Time{}, st)
 	return true
