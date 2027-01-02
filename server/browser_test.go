@@ -129,3 +129,33 @@ func TestMediaAndDocumentsAreNotSandboxed(t *testing.T) {
 		}
 	}
 }
+
+// Inside another site's frame the UI's own requests are same-origin, so a
+// tricked click would pass the cross-site check.
+func TestUICannotBeFramed(t *testing.T) {
+	s, _ := newTestServer(t, "")
+	for _, path := range []string{"", "index.html"} {
+		w := get(t, s.handler(), path)
+		if got := w.Header().Get("Content-Security-Policy"); got != "frame-ancestors 'none'" {
+			t.Errorf("/%s: Content-Security-Policy %q", path, got)
+		}
+	}
+}
+
+func TestRefusedRequestsDoNotCountAsFailedLogins(t *testing.T) {
+	s, _ := newTestServer(t, "leo:pw")
+	h := s.handler()
+	for range 10 {
+		r := httptest.NewRequest("POST", "/api/clearfinished", nil)
+		r.SetBasicAuth("leo", "wrong")
+		r.Header.Set("Sec-Fetch-Site", "cross-site")
+		if w := do(t, h, r); w.Code != http.StatusForbidden {
+			t.Fatalf("status %d, want 403", w.Code)
+		}
+	}
+	r := httptest.NewRequest("GET", "/", nil)
+	r.SetBasicAuth("leo", "pw")
+	if w := do(t, h, r); w.Code != http.StatusOK {
+		t.Fatalf("login after refused requests: status %d, want 200", w.Code)
+	}
+}

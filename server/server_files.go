@@ -91,6 +91,9 @@ func (s *Server) serveFiles(w http.ResponseWriter, r *http.Request) {
 		}
 		return
 	}
+	// no site may frame the UI: clicks inside a frame are same-origin, so
+	// refuseCrossSite can't tell them from the user's own
+	w.Header().Set("Content-Security-Policy", "frame-ancestors 'none'")
 	s.static.ServeHTTP(w, r)
 }
 
