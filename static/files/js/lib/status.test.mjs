@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { STATUS_LABELS, torrentStatus, eta, statusLine, totalRate, isFinished, ordinal } from "./status.js";
+import { STATUS_LABELS, torrentStatus, eta, statusLine, transferStats, isFinished, ordinal } from "./status.js";
 
 const GB = 1e9;
 const MB = 1e6;
@@ -112,10 +112,10 @@ test("the seeding flag doesn't touch unfinished or paused torrents", () => {
   assert.equal(torrentStatus(t({ Loaded: false }), { seeding: false }), "loading");
 });
 
-test("totalRate sums the download rate of running torrents only", () => {
-  assert.equal(totalRate(null), 0);
-  assert.equal(totalRate({}), 0);
-  assert.equal(totalRate({
+test("transferStats sums the download rate of running torrents only", () => {
+  assert.deepEqual(transferStats(null), { active: 0, total: 0, rate: 0 });
+  assert.deepEqual(transferStats({}), { active: 0, total: 0, rate: 0 });
+  assert.deepEqual(transferStats({
     a: t({ DownloadRate: 2 * MB }),
     b: t({ DownloadRate: 0.5 * MB }),
     paused: t({ Started: false, DownloadRate: 9 * MB }),
@@ -123,7 +123,17 @@ test("totalRate sums the download rate of running torrents only", () => {
     queued: t({ Queued: true, DownloadRate: 9 * MB }),
     held: t({ SpacePaused: true, DownloadRate: 9 * MB }),
     junk: t({ DownloadRate: NaN }),
-  }), 2.5 * MB);
+  }), { active: 3, total: 7, rate: 2.5 * MB });
+});
+
+test("seeding counts as active without contributing to download speed", () => {
+  const torrents = {
+    a: t({ DownloadRate: MB }),
+    complete: t({ Percent: 100, DownloadRate: 2 * MB }),
+    paused: t({ Started: false, Percent: 100 }),
+  };
+  assert.deepEqual(transferStats(torrents, { seeding: true }), { active: 2, total: 3, rate: MB });
+  assert.deepEqual(transferStats(torrents, { seeding: false }), { active: 1, total: 3, rate: MB });
 });
 
 test("isFinished counts done and seeding torrents, nothing else", () => {

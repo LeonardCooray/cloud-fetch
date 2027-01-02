@@ -6,7 +6,7 @@ const OUT = fileURLToPath(new URL("../../docs/screenshot.png", import.meta.url))
 
 // Regenerates the README screenshot: SCREENSHOT=1 npx playwright test screenshot
 test.skip(!process.env.SCREENSHOT, "set SCREENSHOT=1 to regenerate docs/screenshot.png");
-test.use({ viewport: { width: 1000, height: 900 }, deviceScaleFactor: 2, serverOptions: { seeding: true } });
+test.use({ viewport: { width: 1248, height: 900 }, deviceScaleFactor: 2, serverOptions: { seeding: true } });
 
 test("README screenshot", async ({ page, app }) => {
   // dark is the look the UI is designed around; no motion so nothing is caught mid-transition
@@ -28,6 +28,8 @@ test("README screenshot", async ({ page, app }) => {
   const debian = page.getByRole("article", { name: "debian-12.7.0-amd64-netinst.iso" });
   await debian.getByRole("button", { name: "Pause" }).click();
   await expect(debian.locator(".badge")).toHaveText("Done");
+  await expect(page.getByRole("button", { name: "Preview Big Buck Bunny.mp4" })).toBeVisible();
+  await expect(page.locator(".overview .drive dd")).toContainText("B");
   await page.getByRole("article", { name: "Big Buck Bunny (2008)" }).getByRole("button", { name: "Files" }).click();
   await page.mouse.move(0, 0);
   await page.screenshot({ path: OUT, fullPage: true });

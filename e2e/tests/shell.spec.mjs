@@ -1,9 +1,30 @@
 import { test, expect } from "../fixtures.mjs";
 
 test("the page loads connected, with the empty states", async ({ page }) => {
-  await expect(page.getByRole("heading", { name: "Torrents" })).toBeVisible();
-  await expect(page.getByText("Add torrents above")).toBeVisible();
-  await expect(page.getByText("Download files above")).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Torrents", exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Downloads", exact: true })).toBeVisible();
+  await expect(page.getByText("No torrents yet")).toBeVisible();
+  await expect(page.getByText("No files yet")).toBeVisible();
+});
+
+test("the search shortcut and clear button keep focus in the right field", async ({ page }) => {
+  const input = page.getByRole("textbox", { name: "Search, magnet link or torrent URL" });
+  await page.keyboard.press("Control+k");
+  await expect(input).toBeFocused();
+  await input.fill("magnet:?xt=urn:btih:" + "a".repeat(40));
+  await page.getByRole("button", { name: "Magnet editor" }).click();
+  const name = page.getByRole("textbox", { name: "Name", exact: true });
+  await name.fill("Test");
+  await page.keyboard.press("Meta+k");
+  await expect(name).toBeFocused();
+  await expect(input).toHaveValue(/&dn=Test$/);
+  await page.getByRole("button", { name: "Clear input" }).click();
+  await expect(input).toBeFocused();
+  await expect(input).toHaveValue("");
+  await expect(name).toHaveCount(0);
+  await input.blur();
+  await page.keyboard.press("Meta+k");
+  await expect(input).toBeFocused();
 });
 
 test("the light theme applies by default", async ({ page }) => {

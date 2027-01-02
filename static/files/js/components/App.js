@@ -8,7 +8,7 @@ import { OmniBar } from "./OmniBar.js";
 import { TorrentList } from "./TorrentList.js";
 import { DownloadTree } from "./DownloadTree.js";
 import { ConfigForm } from "./ConfigForm.js";
-import { totalRate } from "../lib/status.js";
+import { Overview } from "./Overview.js";
 
 // The server holds downloads below the minimum and resumes them 1 GB above
 // it (engine.lowDiskMargin).
@@ -24,7 +24,6 @@ export function App({ api }) {
   const [error, setError] = useState(null);
   const [busy, setBusy] = useState(false);
   const [configOpen, setConfigOpen] = useState(false);
-  const [editorOpen, setEditorOpen] = useState(false);
   const [slowStart, setSlowStart] = useState(false);
   useEffect(() => {
     if (everConnected) return undefined;
@@ -42,20 +41,22 @@ export function App({ api }) {
 
   return html`
     <${Header} title=${stats.Title} busy=${busy} connected=${connected}
-      rate=${totalRate(state.Torrents)} system=${stats.System}
-      configOpen=${configOpen} editorOpen=${editorOpen}
-      onToggleConfig=${() => setConfigOpen(!configOpen)}
-      onToggleEditor=${() => setEditorOpen(!editorOpen)} />
+      configOpen=${configOpen} onToggleConfig=${() => setConfigOpen(!configOpen)} />
     ${everConnected && !connected && html`<div class="reconnecting" role="status">Reconnecting…</div>`}
     ${!everConnected && slowStart && html`<div class="reconnecting" role="status">
       Can't reach the Cloud Fetch server for live updates yet. Still trying…
     </div>`}
-    ${configOpen && state.Config && html`<${ConfigForm} config=${state.Config} api=${api} onError=${report} onClose=${() => setConfigOpen(false)} />`}
-    <${OmniBar} api=${api} providers=${state.SearchProviders} editorOpen=${editorOpen} setEditorOpen=${setEditorOpen} onError=${report} />
-    ${error && html`<${ErrorBanner} message=${error} onDismiss=${() => setError(null)} />`}
-    ${state.LowDisk && state.Config && html`<${LowDiskNotice} min=${state.Config.MinimumFreeSpaceGB} />`}
-    <${TorrentList} torrents=${state.Torrents} seeding=${seeding} api=${api} onError=${report} />
-    <${DownloadTree} root=${state.Downloads} torrents=${state.Torrents} system=${stats.System} api=${api} onError=${report} />
+    <main>
+      ${configOpen && state.Config && html`<${ConfigForm} config=${state.Config} api=${api} onError=${report} onClose=${() => setConfigOpen(false)} />`}
+      <${Overview} torrents=${state.Torrents} seeding=${seeding} system=${stats.System} connected=${connected} />
+      <${OmniBar} api=${api} providers=${state.SearchProviders} onError=${report} />
+      ${error && html`<${ErrorBanner} message=${error} onDismiss=${() => setError(null)} />`}
+      ${state.LowDisk && state.Config && html`<${LowDiskNotice} min=${state.Config.MinimumFreeSpaceGB} />`}
+      <div class="workspace">
+        <${TorrentList} torrents=${state.Torrents} seeding=${seeding} api=${api} onError=${report} />
+        <${DownloadTree} root=${state.Downloads} torrents=${state.Torrents} api=${api} onError=${report} />
+      </div>
+    </main>
     <${Footer} stats=${stats} users=${state.Users} />
   `;
 }

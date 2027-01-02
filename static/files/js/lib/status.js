@@ -90,14 +90,16 @@ export function ordinal(n) {
   return `${n}${suffix}`;
 }
 
-// totalRate is the header's overall download speed. The engine only reports
-// a per-torrent DownloadRate, so it's summed here. A stopped or loading
-// torrent can hold a stale rate, and a queued or held one's rate is only
-// data on disk being verified, so only ones actually downloading count.
-export function totalRate(torrents) {
-  let sum = 0;
-  for (const t of Object.values(torrents || {})) {
-    if (t && t.Loaded && t.Started && !t.Queued && !t.SpacePaused && Number.isFinite(t.DownloadRate)) sum += t.DownloadRate;
+// Stopped torrents can retain an old rate, and queued or held torrents
+// can report a rate for data being verified locally.
+export function transferStats(torrents, options) {
+  const list = Object.values(torrents || {});
+  let active = 0;
+  let rate = 0;
+  for (const t of list) {
+    const status = torrentStatus(t, options);
+    if (status === "downloading" || status === "seeding") active++;
+    if (status === "downloading" && Number.isFinite(t.DownloadRate)) rate += t.DownloadRate;
   }
-  return sum;
+  return { active, total: list.length, rate };
 }
