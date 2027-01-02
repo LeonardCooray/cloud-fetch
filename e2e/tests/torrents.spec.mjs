@@ -1,6 +1,15 @@
 import { test, expect } from "../fixtures.mjs";
 import { makeTorrent, writeData } from "../lib/torrent.mjs";
 
+test("the upload button adds a local torrent from the phone layout", async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 812 });
+  const t = makeTorrent("local.bin", [{ path: "local.bin", size: 16384 }]);
+  const chooser = page.waitForEvent("filechooser");
+  await page.getByRole("button", { name: "Upload .torrent files" }).click();
+  await (await chooser).setFiles({ name: "local.torrent", mimeType: "application/x-bittorrent", buffer: t.torrent });
+  await expect(page.getByRole("article", { name: "local.bin" })).toBeVisible();
+});
+
 test.describe("with seeding on", () => {
   test.use({ serverOptions: { seeding: true } });
 
@@ -31,14 +40,19 @@ test("a complete torrent reads Done while running when seeding is off", async ({
 });
 
 test("an incomplete torrent downloads, waits for peers and pauses", async ({ page, app }) => {
+  const active = page.locator(".overview .activity dd");
+  await expect(active).toHaveText("0");
   const t = makeTorrent("lonely.bin", [{ path: "lonely.bin", size: 65536 }]);
   await app.addTorrent(t.torrent);
   const card = page.getByRole("article", { name: "lonely.bin" });
   await expect(card.locator(".badge")).toHaveText("Downloading");
+  await expect(active).toHaveText("1");
+  await expect(page.locator(".overview .download dd")).toHaveText("0 B/s");
   await expect(card.locator(".status")).toHaveText("0 B of 65.5 KB · 0% · 0 B/s · waiting for peers");
   await expect(card.getByRole("button", { name: "Start" })).toHaveCount(0);
   await card.getByRole("button", { name: "Pause" }).click();
   await expect(card.locator(".badge")).toHaveText("Paused");
+  await expect(active).toHaveText("0");
   await expect(card.locator(".status")).toHaveText("0 B of 65.5 KB · 0%");
   await expect(card.getByRole("button", { name: "Remove" })).toBeVisible();
 });

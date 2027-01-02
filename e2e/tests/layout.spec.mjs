@@ -1,4 +1,26 @@
 import { test, expect } from "../fixtures.mjs";
+import { makeTorrent, writeData } from "../lib/torrent.mjs";
+
+test("the two panels stack on a phone and keep long filenames and actions in view", async ({ page, app }) => {
+  const filename = "project".repeat(22) + ".mp4";
+  const t = makeTorrent("downloads-fixture", [{ path: filename, size: 16384 }]);
+  await writeData(app.downloads, t);
+  await app.addTorrent(t.torrent);
+  await expect(page.getByRole("button", { name: "Preview " + filename })).toBeVisible();
+  await page.getByRole("button", { name: "Files", exact: true }).click();
+  const torrents = page.getByRole("region", { name: "Torrents", exact: true });
+  const downloads = page.getByRole("region", { name: "Downloads", exact: true });
+  const left = await torrents.boundingBox();
+  const right = await downloads.boundingBox();
+  expect(right.x).toBeGreaterThanOrEqual(left.x + left.width);
+  expect(right.y).toBe(left.y);
+  await page.setViewportSize({ width: 320, height: 800 });
+  const top = await torrents.boundingBox();
+  expect((await downloads.boundingBox()).y).toBeGreaterThanOrEqual(top.y + top.height);
+  await page.getByRole("button", { name: "Share " + filename }).click();
+  await expect(page.getByRole("button", { name: "24 hours" })).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+});
 
 async function searchFixture(page) {
   await page.getByRole("textbox", { name: "Search, magnet link or torrent URL" }).fill("fixture");

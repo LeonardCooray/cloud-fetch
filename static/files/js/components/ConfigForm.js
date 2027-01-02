@@ -65,21 +65,20 @@ export function ConfigForm({ config, api, onError, onClose }) {
     }
   };
 
+  const fields = Object.keys(draft);
+  const checks = fields.filter((k) => inputType(config[k]) === "checkbox");
   return html`<form class="card config" onSubmit=${(e) => { e.preventDefault(); save(); }}>
-    <h4>Configuration</h4>
-    ${Object.keys(draft).map((k) => {
-      const v = draft[k];
-      const type = inputType(config[k]);
-      if (type === "checkbox") {
-        return html`<label class="check" key=${k}>
-          <input type="checkbox" checked=${v} onChange=${(e) => set(k, e.currentTarget.checked)} /> ${label(k)}
-        </label>`;
-      }
-      return html`<label key=${k}>${label(k)}
-        <input type=${type} value=${v}
-          onInput=${(e) => set(k, e.currentTarget.value)} />
-      </label>`;
-    })}
+    <h2>Settings</h2>
+    <div class="switches">
+      ${checks.map((k) => html`<label class="check" key=${k}>
+        <input type="checkbox" checked=${draft[k]} onChange=${(e) => set(k, e.currentTarget.checked)} /> ${label(k)}
+      </label>`)}
+    </div>
+    <div class="config-fields">
+      ${fields.filter((k) => !checks.includes(k)).map((k) => html`<label key=${k}>${label(k)}
+        <input type=${inputType(config[k])} value=${draft[k]} onInput=${(e) => set(k, e.currentTarget.value)} />
+      </label>`)}
+    </div>
     ${fieldError && html`<p class="field-error" role="alert">${fieldError}</p>`}
     <div class="actions">
       <button type="submit" class="primary" disabled=${saving}>${saving ? "Saving…" : "Save"}</button>
@@ -115,7 +114,7 @@ function RevokeShares({ api, onError }) {
     }
   };
   return html`<div class="share-revoke">
-    <h4>Share links</h4>
+    <h3>Share links</h3>
     <p class="muted">Share links work without a login until they expire. Revoking stops every link shared so far.</p>
     <button type="button" class="danger" disabled=${state === "revoking"} onClick=${click}>
       ${state === "armed" ? "Click again to revoke all" : state === "revoking" ? "Revoking…" : "Revoke all share links"}

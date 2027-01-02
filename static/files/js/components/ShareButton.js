@@ -90,7 +90,7 @@ export function ShareButton({ getPaths, name, api, onError }) {
   const expanded = state === "open" || state === "loading";
   return html`<span class="copy" onKeyDown=${onKeyDown}>
     <button ref=${button} type="button" class=${"icon-btn" + (copied ? " copied" : expanded ? " on" : "")}
-      aria-label=${"Share " + name} aria-expanded=${expanded} onClick=${toggle}>
+      aria-label=${"Share " + name} title="Share link" aria-expanded=${expanded} onClick=${toggle}>
       <${Icon} name=${copied ? "check" : state === "loading" ? "loader" : "link"} class=${state === "loading" ? "spin" : ""} />${copied
         && html`<span class="copied-text" aria-hidden="true">${chosen}</span>`}
     </button>

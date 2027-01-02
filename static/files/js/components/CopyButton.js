@@ -27,7 +27,7 @@ export function CopyButton({ getText, label, done, title }) {
   const doneText = typeof done === "function" ? done(text) : done;
   const copied = state === "copied";
   return html`<span class="copy">
-    <button ref=${button} type="button" class=${"icon-btn" + (copied ? " copied" : "")} aria-label=${label} onClick=${copy}>
+    <button ref=${button} type="button" class=${"icon-btn" + (copied ? " copied" : "")} aria-label=${label} title=${title} onClick=${copy}>
       <${Icon} name=${copied ? "check" : "copy"} />${copied && html`<span class="copied-text" aria-hidden="true">${doneText}</span>`}
     </button>
     <span class="sr-only" aria-live="polite">${copied ? doneText : ""}</span>

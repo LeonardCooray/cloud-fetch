@@ -17,7 +17,7 @@ export function MagnetEditor({ magnet, onChange }) {
     set({ trackers: next.filter(Boolean) });
   };
   return html`<form class="card editor" onSubmit=${(e) => e.preventDefault()}>
-    <h4>Magnet URI editor</h4>
+    <h2>Magnet URI editor</h2>
     <label>Name<input type="text" value=${magnet.name} placeholder="Name" onInput=${(e) => set({ name: e.currentTarget.value })} /></label>
     <label>Info hash<input type="text" value=${magnet.infohash} placeholder="Info hash" onInput=${(e) => set({ infohash: e.currentTarget.value.trim() })} /></label>
     <fieldset>

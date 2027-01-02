@@ -35,7 +35,7 @@ const TEXT = ["text", "muted", "faint", "accent", "ok", "danger", "warn"];
 const PAIRS = [
   ...TEXT.flatMap((fg) => [[fg, "surface"], [fg, "bg"]]),
   ["accent", "accent-bg"], ["ok", "ok-bg"], ["danger", "danger-bg"], ["warn", "warn-bg"], ["muted", "bg"],
-  ["on-accent", "accent"],
+  ["on-primary", "primary"], ["on-primary", "primary-end"],
 ];
 
 test("the dark theme defines every light colour token", () => {

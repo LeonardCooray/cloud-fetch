@@ -17,7 +17,8 @@ const store = {
 };
 const BLANK = { name: "", infohash: "", trackers: [], extra: [] };
 
-export function OmniBar({ api, providers, editorOpen, setEditorOpen, onError }) {
+export function OmniBar({ api, providers, onError }) {
+  const [editorOpen, setEditorOpen] = useState(false);
   const [text, setText] = useState(() => store.get("tcOmni"));
   const [stored, setStored] = useState(() => store.get("tcProvider"));
   const [results, setResults] = useState([]);
@@ -27,6 +28,7 @@ export function OmniBar({ api, providers, editorOpen, setEditorOpen, onError }) 
   const [inputError, setInputError] = useState(null);
   const [dragging, setDragging] = useState(false);
   const fileInput = useRef(null);
+  const input = useRef(null);
   const latestSearch = useRef("");
   const onDrop = useRef(null);
 
@@ -40,6 +42,16 @@ export function OmniBar({ api, providers, editorOpen, setEditorOpen, onError }) 
   latestSearch.current = searchKey;
 
   useEffect(() => store.set("tcOmni", text), [text]);
+  useEffect(() => {
+    const focusSearch = (e) => {
+      if (!(e.metaKey || e.ctrlKey) || e.shiftKey || e.altKey || e.key.toLowerCase() !== "k") return;
+      if (e.defaultPrevented || e.isComposing || e.target.matches?.("input, textarea, select, [contenteditable]")) return;
+      e.preventDefault();
+      input.current.focus();
+    };
+    document.addEventListener("keydown", focusSearch);
+    return () => document.removeEventListener("keydown", focusSearch);
+  }, []);
   useEffect(() => {
     setResults([]);
     setPage(1);
@@ -142,27 +154,33 @@ export function OmniBar({ api, providers, editorOpen, setEditorOpen, onError }) 
   const icon = mode === "magnet" || mode === "torrent-url" ? "magnet" : "search";
   const inlineError = inputError || (magnet && magnet.error);
 
-  return html`<section class="omni">
-    ${editorOpen && html`<${MagnetEditor} magnet=${magnet || BLANK} onChange=${(m) => setText(buildMagnet(m))} />`}
+  return html`<section class="omni" aria-label="Add torrents">
     <div class=${"omni-bar" + (dragging ? " drag" : "")}>
       <${Icon} name=${icon} class="omni-icon" />
-      <input class="omni-input" type="text" aria-label="Search, magnet link or torrent URL"
-        placeholder="Search, paste a magnet or torrent URL, or drop a .torrent file"
+      <input ref=${input} class="omni-input" type="text" aria-label="Search, magnet link or torrent URL"
+        aria-keyshortcuts="Control+k Meta+k" placeholder="Search or paste a link" title="Search, paste a magnet or torrent URL, or drop a .torrent file"
         value=${text} onInput=${(e) => setText(e.currentTarget.value)}
         onKeyDown=${(e) => { if (e.key === "Enter") submit(); }} />
-      <button type="button" class="icon-btn" aria-label="Upload .torrent files" title="Upload .torrent files" onClick=${() => fileInput.current.click()}>
-        <${Icon} name="upload" />
+      ${text
+        ? html`<button type="button" class="icon-btn" aria-label="Clear input" title="Clear input"
+            onClick=${() => { setText(""); input.current.focus(); }}><${Icon} name="x" /></button>`
+        : html`<kbd aria-hidden="true">${/Mac/.test(navigator.platform) ? "⌘ K" : "Ctrl K"}</kbd>`}
+      <button type="button" class=${"icon-btn magnet" + (editorOpen ? " on" : "")} aria-expanded=${editorOpen}
+        aria-label="Magnet editor" title="Magnet editor" onClick=${() => setEditorOpen(!editorOpen)}><${Icon} name="magnet" /></button>
+      <button type="button" class="primary upload" aria-label="Upload .torrent files" title="Upload .torrent files" onClick=${() => fileInput.current.click()}>
+        <${Icon} name="upload" /><span>Upload .torrent</span>
       </button>
       <input ref=${fileInput} type="file" accept=".torrent" multiple hidden
         onChange=${(e) => { upload(e.currentTarget.files); e.currentTarget.value = ""; }} />
     </div>
     ${inlineError && html`<p class="field-error" role="alert">${inlineError}</p>`}
+    ${editorOpen && html`<${MagnetEditor} magnet=${magnet || BLANK} onChange=${(m) => setText(buildMagnet(m))} />`}
     ${mode === "torrent-url" && html`<div class="actions">
       <button type="button" class="primary" onClick=${submit}>Load torrent</button>
     </div>`}
     ${mode === "magnet" && html`<div class="actions">
       <button type="button" class="primary" onClick=${submit}>Load magnet</button>
-      <button type="button" class=${editorOpen ? "on" : ""} aria-pressed=${editorOpen} onClick=${() => setEditorOpen(!editorOpen)}>Edit</button>
+      <button type="button" class=${editorOpen ? "on" : ""} aria-expanded=${editorOpen} onClick=${() => setEditorOpen(!editorOpen)}>Edit</button>
     </div>`}
     ${mode === "search" && list.length === 0 && html`<p class="field-error">You have no search providers</p>`}
     ${mode === "search" && list.length > 0 && html`<div class="actions">

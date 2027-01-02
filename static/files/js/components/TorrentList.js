@@ -25,15 +25,12 @@ function TorrentCard({ t, seeding, api, onError }) {
     const active = document.activeElement;
     if (pause.current && (!active || active === document.body || card.current.contains(active))) pause.current.focus();
   }, [refocus, status]);
-  return html`<article ref=${card} class=${"card torrent is-" + status} aria-label=${t.Name || t.InfoHash}>
-    ${!t.Loaded && html`<div class="overlay"><${Icon} name="loader" class="spin" /> Loading</div>`}
+  return html`<article ref=${card} class=${"torrent is-" + status} aria-label=${t.Name || t.InfoHash}>
     <div class="torrent-top">
-      <div class="info">
-        <div class="name">${t.Name || t.InfoHash} <span class=${"badge badge-" + status}>${STATUS_LABELS[status]}</span></div>
-      </div>
+      <div class="name">${t.Name || t.InfoHash}</div>
       <div class="buttons">
-        <button type="button" class=${showFiles ? "on" : ""} aria-pressed=${showFiles} title="Files"
-          onClick=${() => setShowFiles(!showFiles)}><${Icon} name="file" /><span class="btn-label">Files</span></button>
+        <button type="button" class=${showFiles ? "on" : ""} aria-expanded=${showFiles} title="Files" disabled=${!t.Loaded}
+          onClick=${() => setShowFiles(!showFiles)}><${Icon} name="files" /><span class="btn-label">Files</span></button>
         ${status === "queued" && !t.SpacePaused && html`<button type="button" class="go" title="Start now, over the active torrents limit"
           onClick=${startNow}><${Icon} name="play" /><span class="btn-label">Start now</span></button>`}
         ${t.Started
@@ -44,12 +41,15 @@ function TorrentCard({ t, seeding, api, onError }) {
         </button>`}
       </div>
     </div>
-    <div class="progress" role="progressbar" aria-label="Progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow=${pct}>
+    <div class="torrent-detail">
+      <span class=${"badge badge-" + status}>${!t.Loaded && html`<${Icon} name="loader" class="spin" />`}${STATUS_LABELS[status]}</span>
+      ${line.main && html`<div class="status">
+        ${line.main}${line.rate && html` · <strong>${line.rate}</strong>`}${line.note && ` · ${line.note}`}
+      </div>`}
+    </div>
+    <div class="progress" role="progressbar" aria-label="Progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow=${t.Loaded ? pct : null}>
       <div class="bar" style=${{ width: pct + "%" }}></div>
     </div>
-    ${line.main && html`<div class="status">
-      ${line.main}${line.rate && html` · <strong>${line.rate}</strong>`}${line.note && ` · ${line.note}`}
-    </div>`}
     ${showFiles && t.Loaded && html`<${FileTable} infohash=${t.InfoHash} files=${t.Files} size=${t.Size}
       onSelect=${(path, on) => api.file(on ? "start" : "stop", t.InfoHash, path).catch((e) => { onError(e); throw e; })} />`}
   </article>`;
@@ -60,15 +60,19 @@ function TorrentCard({ t, seeding, api, onError }) {
 export function TorrentList({ torrents, seeding, api, onError }) {
   const list = sortTorrents(torrents);
   const finished = list.filter(isFinished).length;
-  return html`<section class="torrents">
+  return html`<section class="torrents" aria-labelledby="torrents-title">
     <div class="section-header">
-      <h3>Torrents</h3>
-      <span class="count">${list.length || ""}</span>
+      <${Icon} name="layers" /><h2 id="torrents-title">Torrents</h2>
+      <span class="count">${list.length}</span>
       ${finished > 0 && html`<button type="button" class="clear-finished" onClick=${() => api.clearFinished().catch(onError)}
         title="Remove finished torrents from the list; their files stay in Downloads">Clear finished</button>`}
     </div>
     ${list.length === 0
-      ? html`<p class="empty">Add torrents above</p>`
+      ? html`<div class="empty">
+          <img src="empty-cloud.svg" alt="" width="88" height="64" />
+          <h3>No torrents yet</h3>
+          <p>Drop a .torrent file here or paste a magnet link above.</p>
+        </div>`
       : list.map((t) => html`<${TorrentCard} key=${t.InfoHash} t=${t} seeding=${seeding} api=${api} onError=${onError} />`)}
   </section>`;
 }

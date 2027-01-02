@@ -30,6 +30,7 @@ function TreeNode({ node, path, files, api, onError }) {
   useEffect(() => () => clearTimeout(settle.current), []);
   const downloading = !dir && isDownloading(findTorrentFile(files, path));
   const linkPath = downloading ? finalPath(path) : path;
+  const icon = downloading ? "loader" : fileIcon(path);
   const kind = dir ? null : previewKind(linkPath);
   const href = downloadHref(linkPath);
   const canCopy = downloading || hasFinishedFile(node, path, files);
@@ -69,8 +70,11 @@ function TreeNode({ node, path, files, api, onError }) {
             aria-label=${(open ? "Collapse " : "Expand ") + node.Name} onClick=${() => setOpen(!open)}>
             <${Icon} name=${open ? "folderOpen" : "folder"} />
           </button>`
-        : html`<${Icon} name=${downloading ? "loader" : fileIcon(path)} class=${downloading ? "spin" : ""} />`}
-      <a class="label" href=${href}>${node.Name}</a>
+        : html`<${Icon} name=${icon} class=${downloading ? "spin" : icon} />`}
+      <div class="details">
+        <a class="label" href=${href}>${node.Name}</a>
+        <div class="meta">${bytes(node.Size)} · ${ago(node.Modified)}</div>
+      </div>
       <span class="controls">
         ${dir
           ? canCopy && html`<${CopyButton} title="Copy links"
@@ -81,18 +85,17 @@ function TreeNode({ node, path, files, api, onError }) {
               label=${"Copy link to " + node.Name} done="Copied" />`}
         ${canCopy && html`<${ShareButton} name=${node.Name} api=${api} onError=${onError}
           getPaths=${() => (dir ? finishedFiles(node, path, files) : [linkPath])} />`}
-        ${kind && html`<button type="button" class=${"icon-btn" + (preview ? " on" : "")} aria-pressed=${preview}
+        ${kind && html`<button type="button" class=${"icon-btn" + (preview ? " on" : "")} aria-pressed=${preview} title=${preview ? "Hide preview" : "Preview"}
           aria-label=${(preview ? "Hide preview of " : "Preview ") + node.Name} onClick=${() => setPreview(!preview)}>
           <${Icon} name=${preview ? "x" : "play"} />
         </button>`}
         ${downloading ? null : deleting
           ? html`<${Icon} name="loader" class="spin" label="Deleting" />`
           : confirm
-            ? html`<button type="button" class="icon-btn danger" aria-label=${"Confirm delete " + node.Name} onClick=${remove}><${Icon} name="check" /></button>`
-            : html`<button type="button" class="icon-btn danger" aria-label=${"Delete " + node.Name} onClick=${arm}><${Icon} name="trash" /></button>`}
+            ? html`<button type="button" class="icon-btn danger on" title="Confirm delete" aria-label=${"Confirm delete " + node.Name} onClick=${remove}><${Icon} name="check" /></button>`
+            : html`<button type="button" class="icon-btn danger" title="Delete" aria-label=${"Delete " + node.Name} onClick=${arm}><${Icon} name="trash" /></button>`}
       </span>
     </div>
-    <div class="meta">${bytes(node.Size)} · updated ${ago(node.Modified)}</div>
     ${preview && kind && html`<${Preview} kind=${kind} src=${href} />`}
     ${dir && open && node.Children.length > 0 && html`<ul class="tree">
       ${node.Children.map((c) => html`<${TreeNode} key=${finalPath(c.Name)} node=${c} path=${childPath(path, c.Name)}
@@ -101,14 +104,20 @@ function TreeNode({ node, path, files, api, onError }) {
   </li>`;
 }
 
-export function DownloadTree({ root, torrents, system, api, onError }) {
+export function DownloadTree({ root, torrents, api, onError }) {
   const children = (root && root.Children) || [];
   const files = indexTorrentFiles(torrents);
-  return html`<section class="downloads">
-    <div class="section-header"><h3>Downloads</h3><span class="count">${children.length || ""}</span>
-      ${system && system.set && html`<span class="free">${bytes(system.diskFree)} free</span>`}</div>
+  return html`<section class="downloads" aria-labelledby="downloads-title">
+    <div class="section-header">
+      <${Icon} name="folder" /><h2 id="downloads-title">Downloads</h2>
+      <span class="count">${children.length}</span>
+    </div>
     ${children.length === 0
-      ? html`<p class="empty">Download files above</p>`
+      ? html`<div class="empty">
+          <img src="empty-folder.svg" alt="" width="88" height="64" />
+          <h3>No files yet</h3>
+          <p>Your files will appear here as they download.</p>
+        </div>`
       : html`<ul class="tree">
           ${children.map((n) => html`<${TreeNode} key=${finalPath(n.Name)} node=${n} path=${n.Name} files=${files} api=${api} onError=${onError} />`)}
         </ul>`}
