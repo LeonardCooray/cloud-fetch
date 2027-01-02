@@ -189,7 +189,11 @@ func (e *Engine) restoreLocked() {
 		e.lastOrder = max(e.lastOrder, st.Order)
 		// data can't have been checked without metadata, whatever an older
 		// record says
-		e.trackLocked(tt, st.Magnet, st.Started, st.Unverified || st.Metainfo == nil)
+		unverified := st.Unverified || st.Metainfo == nil
+		e.trackLocked(tt, st.Magnet, st.Started, unverified)
+		if unverified != st.Unverified {
+			e.saveLocked(t)
+		}
 	}
 	e.queueLocked()
 }

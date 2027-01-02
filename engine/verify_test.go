@@ -103,6 +103,10 @@ func TestOldMagnetRecordIsVerifiedOnceMetadataArrives(t *testing.T) {
 		t.Fatal(err)
 	}
 	e := startEngine(t, dir)
+	// on disk too: the next restart may come after the metadata does
+	if !savedUnverified(t, e, ih) {
+		t.Fatal("the pending check wasn't saved")
+	}
 	h, _ := str2ih(ih)
 	tt, ok := e.client.Torrent(h)
 	if !ok {
