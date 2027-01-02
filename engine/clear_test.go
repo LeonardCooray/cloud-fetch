@@ -23,8 +23,7 @@ func TestCompleteFollowsPickedFiles(t *testing.T) {
 		{"a picked file unfinished", Torrent{Loaded: true, Percent: 90, Files: []*File{f(true, 100), f(true, 80)}}, false},
 		{"none picked, whole torrent done", Torrent{Loaded: true, Percent: 100, Files: []*File{f(false, 100)}}, true},
 		{"none picked, whole torrent unfinished", Torrent{Loaded: true, Percent: 50, Files: []*File{f(false, 50)}}, false},
-		{"still verifying", Torrent{Loaded: true, Percent: 100, verify: &verification{done: make(chan struct{})}}, false},
-		{"verified", Torrent{Loaded: true, Percent: 100, verify: &verification{done: closedDone()}}, true},
+		{"not verified yet", Torrent{Loaded: true, Percent: 100, unverified: true}, false},
 	} {
 		if got := tc.t.Complete(); got != tc.want {
 			t.Errorf("%s: Complete() = %v, want %v", tc.name, got, tc.want)
@@ -80,12 +79,6 @@ func completeEventually(t *testing.T, e *Engine, ih string) {
 		time.Sleep(50 * time.Millisecond)
 	}
 	t.Fatalf("torrent %s never complete", ih)
-}
-
-func closedDone() chan struct{} {
-	c := make(chan struct{})
-	close(c)
-	return c
 }
 
 // An empty file has no pieces, so it's never missing anything. Counting it

@@ -187,7 +187,13 @@ func (e *Engine) restoreLocked() {
 		t.stopped = toSet(st.StoppedFiles)
 		t.order, t.forced = st.Order, st.Forced
 		e.lastOrder = max(e.lastOrder, st.Order)
-		e.trackLocked(tt, st.Magnet, st.Started, false)
+		// data can't have been checked without metadata, whatever an older
+		// record says
+		unverified := st.Unverified || st.Metainfo == nil
+		e.trackLocked(tt, st.Magnet, st.Started, unverified)
+		if unverified != st.Unverified {
+			e.saveLocked(t)
+		}
 	}
 	e.queueLocked()
 }
@@ -241,10 +247,13 @@ func (e *Engine) addSpec(spec *torrent.TorrentSpec, magnet string) error {
 // DownloadAll wait for GotInfo.
 // verify is set for torrents the person just added: the file storage treats
 // a same-size file at the final name as complete without hashing it, so
-// existing data is checked once here. Restores skip it; the completion
-// database already holds what passed.
+// existing data is checked once here. Restores skip it unless that check
+// never finished; the completion database already holds what passed.
 func (e *Engine) trackLocked(tt *torrent.Torrent, magnet string, started, verify bool) *Torrent {
 	t := e.upsertTorrent(tt)
+	if verify {
+		t.unverified = true
+	}
 	if magnet != "" {
 		// a later .torrent add of the same torrent must not erase it
 		t.magnet = magnet
@@ -267,7 +276,7 @@ func (e *Engine) trackLocked(tt *torrent.Torrent, magnet string, started, verify
 		// synchronous so a .torrent add is on disk before the API call returns
 		saveMetainfo(st, tt)
 		if verify {
-			t.startVerify()
+			e.startVerifyLocked(t)
 		}
 		applyFileSelection(t)
 		return t
@@ -289,7 +298,7 @@ func (e *Engine) trackLocked(tt *torrent.Torrent, magnet string, started, verify
 		default:
 		}
 		if verify {
-			t.startVerify()
+			e.startVerifyLocked(t)
 		}
 		applyFileSelection(t)
 	}()
@@ -322,17 +331,25 @@ type verification struct {
 	done   chan struct{}
 }
 
-// startVerify hashes every piece against the metainfo in the background;
-// failed pieces become incomplete and download normally. Call it with e.mut
-// held, on an open torrent.
-func (t *Torrent) startVerify() {
+// startVerifyLocked hashes every piece against the metainfo in the
+// background; failed pieces become incomplete and download normally. Call it
+// on an open torrent.
+func (e *Engine) startVerifyLocked(t *Torrent) {
 	t.stopVerify()
 	ctx, cancel := context.WithCancel(context.Background())
 	v := &verification{cancel: cancel, done: make(chan struct{})}
 	t.verify = v
 	tt := t.t
 	go func() {
-		defer close(v.done)
+		// stopVerify waits for done with e.mut held, so done has to close
+		// before verified takes e.mut
+		all := false
+		defer func() {
+			close(v.done)
+			if all {
+				e.verified(t, v)
+			}
+		}()
 		// piece by piece: Piece.VerifyDataContext queues the hash before it
 		// looks at ctx, so a cancel is checked here first, and the log gets
 		// the piece index
@@ -352,11 +369,25 @@ func (t *Torrent) startVerify() {
 				return
 			}
 		}
+		all = true
 	}()
 }
 
+// verified records that v checked every piece of t. If t was dropped or the
+// client closed meanwhile, nothing is saved: that could bring back a deleted
+// record, or write to another directory's store.
+func (e *Engine) verified(t *Torrent, v *verification) {
+	e.mut.Lock()
+	defer e.mut.Unlock()
+	if e.ts[t.InfoHash] != t || t.verify != v {
+		return
+	}
+	t.unverified = false
+	e.saveLocked(t)
+}
+
 // stopVerify cancels a running verification and waits for it to return.
-// dropLocked calls it before dropping the torrent, and startVerify before
+// dropLocked calls it before dropping the torrent, and startVerifyLocked before
 // starting another; a client close doesn't need to (see closeClientLocked).
 func (t *Torrent) stopVerify() {
 	if t.verify == nil {
@@ -381,7 +412,7 @@ func (e *Engine) saveLocked(t *Torrent) {
 		stopped = append(stopped, p)
 	}
 	sort.Strings(stopped)
-	r := record{InfoHash: t.InfoHash, Magnet: t.magnet, Started: t.Started, StoppedFiles: stopped, Order: t.order, Forced: t.forced}
+	r := record{InfoHash: t.InfoHash, Magnet: t.magnet, Started: t.Started, StoppedFiles: stopped, Order: t.order, Forced: t.forced, Unverified: t.unverified}
 	if err := e.store.save(r); err != nil {
 		log.Printf("save %s: %s", t.InfoHash, err)
 	}
