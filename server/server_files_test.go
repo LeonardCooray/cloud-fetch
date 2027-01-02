@@ -101,21 +101,38 @@ func TestBigFolderDoesNotPushOthersOffTheList(t *testing.T) {
 	if got := countNodes(tree); got != 20 {
 		t.Fatalf("%d items listed, want 20", got)
 	}
-	// 3 folders, nested's 1 and small's 3 leave 13 for big
+	// 3 folders, nested's 1, deep's 2 and small's 3 leave 11 for big
 	big, small := childNamed(t, tree, "big"), childNamed(t, tree, "small")
-	if len(big.Children) != 13 || big.Hidden != 37 || !big.Partial {
-		t.Fatalf("big: %d listed, %d hidden, partial %v; want 13, 37, true", len(big.Children), big.Hidden, big.Partial)
+	if len(big.Children) != 11 || big.Hidden != 39 || !big.Partial {
+		t.Fatalf("big: %d listed, %d hidden, partial %v; want 11, 39, true", len(big.Children), big.Hidden, big.Partial)
 	}
 	if len(small.Children) != 3 || small.Hidden != 0 || small.Partial {
 		t.Fatalf("small: %d listed, %d hidden, partial %v; want 3, 0, false", len(small.Children), small.Hidden, small.Partial)
 	}
-	// nothing left for the level below, but it says so
+	// a folder further down counts by its own size, not its depth
 	nested := childNamed(t, tree, "nested")
-	if deep := childNamed(t, nested, "deep"); deep.Hidden != 2 || len(deep.Children) != 0 {
-		t.Fatalf("deep: %d listed, %d hidden; want 0, 2", len(deep.Children), deep.Hidden)
+	if deep := childNamed(t, nested, "deep"); len(deep.Children) != 2 || nested.Partial {
+		t.Fatalf("deep: %d listed, nested partial %v; want 2, false", len(deep.Children), nested.Partial)
 	}
-	if !nested.Partial || nested.Hidden != 0 || !tree.Partial || tree.Hidden != 0 {
-		t.Fatalf("partial should reach the parents: nested %v/%d, root %v/%d", nested.Partial, nested.Hidden, tree.Partial, tree.Hidden)
+	if !tree.Partial || tree.Hidden != 0 {
+		t.Fatalf("root: partial %v, %d hidden; want true, 0", tree.Partial, tree.Hidden)
+	}
+}
+
+func TestFolderWithNoRoomLeftSaysSo(t *testing.T) {
+	dl := t.TempDir()
+	writeFiles(t, filepath.Join(dl, "a", "b"), 2)
+	tree, err := listTree(dl, 2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	a := childNamed(t, tree, "a")
+	b := childNamed(t, a, "b")
+	if len(b.Children) != 0 || b.Hidden != 2 || !b.Partial {
+		t.Fatalf("b: %d listed, %d hidden, partial %v; want 0, 2, true", len(b.Children), b.Hidden, b.Partial)
+	}
+	if !a.Partial || a.Hidden != 0 || !tree.Partial {
+		t.Fatalf("partial should reach every parent: a %v, root %v", a.Partial, tree.Partial)
 	}
 }
 

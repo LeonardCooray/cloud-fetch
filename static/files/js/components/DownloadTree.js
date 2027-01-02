@@ -119,7 +119,9 @@ export function DownloadTree({ root, torrents, api, onError }) {
       <span class="count">${children.length + ((root && root.Hidden) || 0)}</span>
     </div>
     ${root && root.Partial && html`<p class="list-note">Too many files to list them all. Copy links and Share
-      skip the ones not shown; click a folder's name to download everything in it as a zip.</p>`}
+      skip the ones not shown. ${root.Hidden > 0
+        ? "Deleting some files makes room for the rest."
+        : "Click a folder's name to download the folder as a zip."}</p>`}
     ${children.length === 0
       ? html`<div class="empty">
           <img src="empty-folder.svg" alt="" width="88" height="64" />

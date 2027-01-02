@@ -1,6 +1,7 @@
 package server
 
 import (
+	"container/heap"
 	"errors"
 	"log"
 	"mime"
@@ -28,8 +29,6 @@ type fsNode struct {
 	// something in it, at any depth, was, so Size is a minimum.
 	Hidden  int  `json:",omitempty"`
 	Partial bool `json:",omitempty"`
-	// unreadable folders are dropped from the list
-	unreadable bool
 }
 
 // listFiles expects s.state to be locked.
@@ -142,68 +141,81 @@ func insideDir(dir, p string) bool {
 	return rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator))
 }
 
-// listTree lists up to limit items below root. It goes level by level, and
-// through the smallest folders of a level first, so what a huge folder can't
-// fit is left out of that folder and not of its neighbours.
+// folder is one waiting for, or given, its place in listTree's result.
+type folder struct {
+	path    string
+	node    *fsNode
+	entries []os.DirEntry
+}
+
+// smallestFirst is a heap of folders by number of entries.
+type smallestFirst []*folder
+
+func (h smallestFirst) Len() int           { return len(h) }
+func (h smallestFirst) Less(i, j int) bool { return len(h[i].entries) < len(h[j].entries) }
+func (h smallestFirst) Swap(i, j int)      { h[i], h[j] = h[j], h[i] }
+func (h *smallestFirst) Push(f any)        { *h = append(*h, f.(*folder)) }
+func (h *smallestFirst) Pop() any {
+	old := *h
+	f := old[len(old)-1]
+	*h = old[:len(old)-1]
+	return f
+}
+
+// listTree lists up to limit items below root. It always fills the smallest
+// folder found so far next, at any depth, so what a huge folder can't fit is
+// left out of that folder and not of the others.
 func listTree(root string, limit int) (*fsNode, error) {
-	type folder struct {
-		path    string
-		node    *fsNode
-		entries []os.DirEntry
-	}
 	info, err := os.Stat(root)
 	if err != nil {
 		return nil, err
 	}
-	top := &folder{path: root, node: &fsNode{Name: info.Name(), Modified: info.ModTime(), Children: []*fsNode{}}}
+	entries, err := listable(root)
+	if err != nil {
+		return nil, err
+	}
+	top := &fsNode{Name: info.Name(), Modified: info.ModTime(), Children: []*fsNode{}}
+	waiting := &smallestFirst{{path: root, node: top, entries: entries}}
 	var all []*folder // parents before their children
-	for level := []*folder{top}; len(level) > 0; {
-		for _, f := range level {
-			if f.entries, err = listable(f.path); err != nil {
-				if f == top {
-					return nil, err
-				}
-				f.node.unreadable = true
+	for waiting.Len() > 0 {
+		f := heap.Pop(waiting).(*folder)
+		all = append(all, f)
+		for i, e := range f.entries {
+			if limit == 0 {
+				f.node.Hidden = len(f.entries) - i
+				break
 			}
-		}
-		all = append(all, level...)
-		slices.SortStableFunc(level, func(a, b *folder) int { return len(a.entries) - len(b.entries) })
-		var next []*folder
-		for _, f := range level {
-			for i, e := range f.entries {
-				if limit == 0 {
-					f.node.Hidden = len(f.entries) - i
-					break
-				}
-				info, err := e.Info()
+			info, err := e.Info()
+			if err != nil {
+				continue // gone since the folder was read
+			}
+			c := &fsNode{Name: e.Name(), Size: info.Size(), Modified: info.ModTime()}
+			if e.IsDir() {
+				path := filepath.Join(f.path, e.Name())
+				entries, err := listable(path)
 				if err != nil {
-					continue // gone since the folder was read
+					continue
 				}
-				limit--
-				c := &fsNode{Name: e.Name(), Size: info.Size(), Modified: info.ModTime()}
-				if e.IsDir() {
-					c.Size = 0
-					// non-nil so an empty folder marshals as [] and still reads as a folder
-					c.Children = []*fsNode{}
-					next = append(next, &folder{path: filepath.Join(f.path, e.Name()), node: c})
-				}
-				f.node.Children = append(f.node.Children, c)
+				c.Size = 0
+				// non-nil so an empty folder marshals as [] and still reads as a folder
+				c.Children = []*fsNode{}
+				heap.Push(waiting, &folder{path: path, node: c, entries: entries})
 			}
-			f.entries = nil
+			limit--
+			f.node.Children = append(f.node.Children, c)
 		}
-		level = next
+		f.entries = nil
 	}
 	// backwards, so a folder's subfolders are added up before it is
 	for _, f := range slices.Backward(all) {
 		n := f.node
-		n.Children = slices.DeleteFunc(n.Children, func(c *fsNode) bool { return c.unreadable })
 		n.Partial = n.Hidden > 0
 		for _, c := range n.Children {
 			n.Size += c.Size
 			n.Partial = n.Partial || c.Partial
 		}
 	}
-	return top.node, nil
+	return top, nil
 }
 
 // listable returns a folder's files and folders, without dotfiles, symlinks
