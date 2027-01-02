@@ -171,10 +171,52 @@ func TestDeletingAsVerificationFinishesLeavesNoRecord(t *testing.T) {
 	e.dropLocked(tr)
 	e.mut.Unlock()
 	time.Sleep(300 * time.Millisecond) // the report is waiting for e.mut
-	if saved, _ := e.store.load(); len(saved) != 0 {
-		t.Fatalf("deleted torrent's record came back: %+v", saved[0].record)
-	}
 	if _, err := os.Stat(filepath.Join(dir, storeDirName, tr.InfoHash+".json")); !os.IsNotExist(err) {
 		t.Fatalf("deleted torrent's record is back on disk (%v)", err)
+	}
+}
+
+// A same-size file reads as complete until it's checked, and a check can't
+// start before the metadata is saved. Clearing or cleaning up in between
+// would drop a torrent, or delete its file, without the data ever checked.
+func TestTorrentIsNotCompleteBeforeItsVerificationStarts(t *testing.T) {
+	dir := t.TempDir()
+	mi := dataTorrent(t, dir, "junk.bin", bytes.Repeat([]byte{0x55}, 300000))
+	e := startEngine(t, dir)
+	if err := e.NewMagnet("magnet:?xt=urn:btih:" + mi.HashInfoBytes().HexString()); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.NewTorrent(torrent.TorrentSpecFromMetaInfo(mi)); err != nil {
+		t.Fatal(err)
+	}
+	if n := e.ClearFinished(); n != 0 {
+		t.Fatal("cleared a torrent whose data was never checked")
+	}
+}
+
+// Changing the download directory as a verification finishes must not file
+// the old directory's torrent in the new one.
+func TestVerificationFinishingAfterACloseSavesNothing(t *testing.T) {
+	dir, other := t.TempDir(), t.TempDir()
+	mi := dataTorrent(t, dir, "good.bin", nil)
+	e := startEngine(t, dir)
+	e.mut.Lock()
+	tt, err := e.client.AddTorrent(mi)
+	if err != nil {
+		e.mut.Unlock()
+		t.Fatal(err)
+	}
+	<-e.trackLocked(tt, "", true, true).verify.done
+	e.closeClientLocked()
+	e.store = newStore(other)
+	e.mut.Unlock()
+	time.Sleep(300 * time.Millisecond) // the report is waiting for e.mut
+	// not store.load, which skips a record it can't restore
+	files, err := os.ReadDir(other)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(files) != 0 {
+		t.Fatalf("%s was saved after the close", files[0].Name())
 	}
 }

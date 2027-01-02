@@ -131,7 +131,7 @@ func (torrent *Torrent) updateLoaded(t *torrent.Torrent) {
 // Until verification of data found on disk ends, a same-size file counts
 // as complete whatever it holds, so nothing is complete before then.
 func (torrent *Torrent) Complete() bool {
-	if !torrent.Loaded || torrent.verifying() {
+	if !torrent.Loaded || torrent.unverified {
 		return false
 	}
 	picked := 0
@@ -166,18 +166,6 @@ func (torrent *Torrent) wantsSlot() bool {
 		}
 	}
 	return false
-}
-
-func (torrent *Torrent) verifying() bool {
-	if torrent.verify == nil {
-		return false
-	}
-	select {
-	case <-torrent.verify.done:
-		return false
-	default:
-		return true
-	}
 }
 
 func (torrent *Torrent) holdForSpace() {
