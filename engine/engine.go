@@ -187,7 +187,9 @@ func (e *Engine) restoreLocked() {
 		t.stopped = toSet(st.StoppedFiles)
 		t.order, t.forced = st.Order, st.Forced
 		e.lastOrder = max(e.lastOrder, st.Order)
-		e.trackLocked(tt, st.Magnet, st.Started, st.Unverified)
+		// data can't have been checked without metadata, whatever an older
+		// record says
+		e.trackLocked(tt, st.Magnet, st.Started, st.Unverified || st.Metainfo == nil)
 	}
 	e.queueLocked()
 }

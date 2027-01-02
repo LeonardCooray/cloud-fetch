@@ -92,6 +92,28 @@ func TestMagnetRestartedBeforeMetadataStillVerifiesDataOnDisk(t *testing.T) {
 	percentEventually(t, e, ih, 0)
 }
 
+// Records from before the unverified flag have none, but a magnet without
+// metadata can't have been checked.
+func TestOldMagnetRecordIsVerifiedOnceMetadataArrives(t *testing.T) {
+	dir := t.TempDir()
+	mi := dataTorrent(t, dir, "junk.bin", bytes.Repeat([]byte{0x55}, 300000))
+	ih := mi.HashInfoBytes().HexString()
+	old := record{InfoHash: ih, Magnet: "magnet:?xt=urn:btih:" + ih, Started: true}
+	if err := newStore(filepath.Join(dir, storeDirName)).save(old); err != nil {
+		t.Fatal(err)
+	}
+	e := startEngine(t, dir)
+	h, _ := str2ih(ih)
+	tt, ok := e.client.Torrent(h)
+	if !ok {
+		t.Fatal("magnet not in client")
+	}
+	if err := tt.SetInfoBytes(mi.InfoBytes); err != nil {
+		t.Fatal(err)
+	}
+	percentEventually(t, e, ih, 0)
+}
+
 // savedUnverified is what a restart would read back for ih.
 func savedUnverified(t *testing.T, e *Engine, ih string) bool {
 	t.Helper()
@@ -192,6 +214,9 @@ func TestTorrentIsNotCompleteBeforeItsVerificationStarts(t *testing.T) {
 	if n := e.ClearFinished(); n != 0 {
 		t.Fatal("cleared a torrent whose data was never checked")
 	}
+	// also waits out the magnet's metadata save, which would otherwise race
+	// with removing dir
+	percentEventually(t, e, mi.HashInfoBytes().HexString(), 0)
 }
 
 // Changing the download directory as a verification finishes must not file
