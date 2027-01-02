@@ -26,6 +26,9 @@ type record struct {
 	Order int64 `json:"order,omitempty"`
 	// Forced marks a torrent started over the active limit.
 	Forced bool `json:"forced,omitempty"`
+	// Unverified marks a torrent whose data on disk hasn't all been checked
+	// since it was added, so a restart has to check it again.
+	Unverified bool `json:"unverified,omitempty"`
 }
 
 type savedTorrent struct {

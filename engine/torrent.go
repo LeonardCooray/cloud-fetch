@@ -29,7 +29,10 @@ type Torrent struct {
 	magnet        string
 	stopped       map[string]bool // file paths deselected by StopFile
 	verify        *verification
-	updatedAt     time.Time
+	// unverified: the check of data on disk hasn't finished yet, or hasn't
+	// started because metadata is missing; see record.Unverified
+	unverified bool
+	updatedAt  time.Time
 	// order is when it was last started; the queue goes earliest first
 	order int64
 	// forced: started over MaxActiveTorrents by Start now or a stream; it
